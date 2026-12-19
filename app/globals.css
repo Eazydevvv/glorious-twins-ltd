@@ -1,0 +1,8 @@
+@import "tailwindcss";
+
+:root { color-scheme: light; }
+body { margin: 0; background: #FAF8F4; color: #102E3B; font-family: Arial, Helvetica, sans-serif; }
+html { scroll-padding-top: 6rem; }
+a, button:not(:disabled) { cursor: pointer; }
+:focus-visible { outline: 2px solid #087B55; outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }

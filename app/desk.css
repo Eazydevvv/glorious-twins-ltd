@@ -1,0 +1,50 @@
+.gt label {
+  display: block;
+  font-weight: 600;
+}
+.gt :is(input, textarea, select) {
+  width: 100%;
+  display: block;
+  min-width: 0;
+  margin-top: 0.45rem;
+  padding: 0.8rem;
+  border: 1px solid #ccd7dc;
+  background: white;
+  border-radius: 0.75rem;
+  font-weight: 400;
+}
+.gt textarea {
+  min-height: 7rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes gtShow {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .gt-enter,
+  main > section:first-child,
+  main > section:first-child h1 {
+    animation: gtShow 0.38s ease-out both;
+  }
+  header a,
+  main a,
+  main button {
+    transition:
+      transform 0.2s,
+      background-color 0.2s,
+      color 0.2s;
+  }
+  @media (hover: hover) {
+    header a:hover,
+    main a:hover,
+    main button:hover {
+      transform: translateY(-2px);
+    }
+  }
+}
