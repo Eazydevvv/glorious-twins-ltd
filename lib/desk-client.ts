@@ -23,15 +23,23 @@ export async function readResponse<T>(response: Response): Promise<T> {
     throw new Error("The server returned an unreadable response.");
   return data as T;
 }
-export async function postGuest(data: Record<string, unknown>) {
-  return readResponse<{ job: GuestJob; uploadsEnabled: boolean }>(
-    await fetch("/api/requests", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data),
-      cache: "no-store",
-    }),
-  );
+export async function postGuest(data: Record<string, unknown>, timeoutMs=30_000) {
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),timeoutMs);
+  try {
+    const result=await readResponse<{job:GuestJob;uploadsEnabled:boolean}>(
+      await fetch("/api/requests", {
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify(data),cache:"no-store",signal:controller.signal,
+      }),
+    );
+    if (!result.job || typeof result.job.reference!=="string") throw new Error("The server did not confirm the request. Try again using the same request.");
+    return result;
+  } catch(e) {
+    if(controller.signal.aborted)throw new Error(data.action==="create"?"The server took too long. Your request may already be saved. Retry using the same request to avoid duplicates.":"The server took too long. Try refreshing again.");
+    if(e instanceof TypeError)throw new Error("Connection interrupted. Check your internet and try again.");
+    throw e;
+  } finally {clearTimeout(timer);}
 }
 export async function getStaff(token: string) {
   return readResponse<{ jobs: StaffJob[]; catalog: CatalogState }>(

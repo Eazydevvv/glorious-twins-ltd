@@ -1,6 +1,7 @@
 // Service-specific assistance forms. Required official-only sensitive information
 // is listed separately and never requested in these forms.
 import { validBirthdate, type AcademicField } from "./catalog";
+import { validContactEmail, validContactPhone } from "./request-validation";
 export type ProfileId = "nysc" | "nerd" | "dlc";
 export type DocumentSpec = { label: string; types: ("pdf" | "jpg" | "png" | "docx")[] };
 type Section = { title: string; fields: AcademicField[] };
@@ -118,8 +119,8 @@ export function validateProfile(profile: Profile, details: Record<string, string
     if (v.length > (f.max ?? 160)) return "Please check " + f.name + ".";
     if (f.choices && !f.choices.includes(v)) return "Choose a valid " + f.name + ".";
     if (f.type === "date" && !validBirthdate(v)) return "Enter a valid " + f.name + ".";
-    if (f.name.endsWith(" Email") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return "Enter a valid " + f.name + ".";
-    if (f.name.endsWith(" Phone") && !/^\+?[0-9 ()-]{7,30}$/.test(v)) return "Enter a valid " + f.name + ".";
+    if (f.name.endsWith(" Email") && !validContactEmail(v)) return "Enter a valid " + f.name + ".";
+    if (f.name.endsWith(" Phone") && !validContactPhone(v)) return "Enter a valid " + f.name + ".";
     if (f.name.endsWith("(year)") && (!/^\d{4}$/.test(v) || Number(v) < 1900 || Number(v) > new Date().getFullYear())) return "Enter a valid year for " + f.name + ".";
   }
   if (profile.thirdParty && details[THIRD_PARTY_PERMISSION] !== "yes") return "Confirm permission to share the listed professional or referee contacts.";
@@ -134,7 +135,27 @@ export function validateProfile(profile: Profile, details: Record<string, string
 }
 export function uploadDocuments(group: string, service: string): DocumentSpec[] {
   const profile = profileFor(group, service);
-  return profile ? profile.documents : [{ label: "Supporting document", types: documents }];
+  if(profile)return profile.documents;
+  const generic:DocumentSpec={label:"Supporting document",types:documents};
+  // Preserve the previous generic label for existing requests and old tabs.
+  if(service==="Transcript application")return [
+    {label:"Statement of result or certificate",types:documents},
+    ...(group==="ui-affiliate"?[{label:"School transcript (review copy)",types:documents}]:[]),
+    generic,
+  ];
+  if(service==="Certificate collection")return [
+    {label:"Statement of result",types:documents},
+    {label:"Admission or departmental clearance",types:documents},
+    {label:"Library or alumni clearance (redacted review copy)",types:documents},
+    generic,
+  ];
+  if(["Certificate verification","Result verification","Attestation letter verification","Attestation letter","English proficiency letter"].includes(service))return [
+    {label:"Statement of result or certificate",types:documents},
+    {label:"Formal request letter",types:documents},
+    generic,
+  ];
+  if(["Printing","Photocopying","Scanning","Binding","Typing and formatting","CV preparation"].includes(service))return [generic];
+  return [generic];
 }
 export function profileChecklist(profile: Profile) {
   return [...profile.documents.map(d=>d.label + " (for staff review, if needed)"), ...profile.officialOnly.map(d=>"Official portal only: "+d)];

@@ -1,4 +1,5 @@
 import "server-only";
+import { validateContact,checkPrinting,checkGeneral } from "./request-validation";
 import { affidavitFields, checkAffidavitDetails, isAffidavitService } from "./affidavit";
 import { profileFor, profileFields, profileName, validateProfile, THIRD_PARTY_PERMISSION } from "./application-profiles";
 import { createHash, createHmac, randomBytes } from "node:crypto";
@@ -9,6 +10,7 @@ import {
   groups,
   isUiGroup,
   academicFields,
+  otherTranscriptFields,
   checkAcademicDetails,
   serviceGuide,
 } from "./catalog";
@@ -179,6 +181,7 @@ export function validId(value: unknown) {
   return id;
 }
 const detailFields = new Set([
+  "Assistance type",
   "Pages",
   "Copies",
   "Output",
@@ -234,20 +237,8 @@ export function validateNew(
     phone: string(c.phone, 30),
     email: string(c.email, 160),
   };
-  if (contact.phone && !/^\+?[0-9 ()-]{7,30}$/.test(contact.phone))
-    throw new DeskError(
-      400,
-      "Enter a valid phone number, including country code if outside Nigeria.",
-    );
-  if (contact.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email))
-    throw new DeskError(400, "Enter a valid email address.");
-  if ((academicTranscript || affidavit || profile) && (!contact.email || !contact.phone))
-    throw new DeskError(
-      400,
-      "Enter both your phone number and email address for this request.",
-    );
-  if (!contact.email && !contact.phone)
-    throw new DeskError(400, "Enter an email or phone number so we can reply.");
+  const contactError=validateContact(contact, Boolean(academicTranscript || affidavit || profile));
+  if(contactError) throw new DeskError(400,contactError);
   if (
     !data.details ||
     typeof data.details !== "object" ||
@@ -259,7 +250,7 @@ export function validateNew(
   for (const key of ["Transcript type", "Fulfilment"]) {
     if (typeof incoming[key] === "string") choices[key] = incoming[key].trim();
   }
-  const fields = profile ? profileFields(profile) : academic ? academicFields(group[0], service, choices) : affidavit ? affidavitFields : [];
+  const fields = profile ? profileFields(profile) : academic ? academicFields(group[0], service, choices) : affidavit ? affidavitFields : kind==="request"&&group[0]==="other-institutions"&&service==="Transcript application"?otherTranscriptFields():[];
   const limits = new Map(
     fields.map((f) => [f.name, f.max ?? (f.type === "session" ? 9 : 160)]),
   );
@@ -300,19 +291,12 @@ export function validateNew(
   }
   if (kind === "enquiry" && !details.Message)
     throw new DeskError(400, "Please enter your question.");
-  if (
-    kind === "request" &&
-    ["Printing", "Photocopying", "Binding", "Scanning"].includes(service)
-  ) {
-    for (const field of [
-      "Pages",
-      ...(service === "Scanning" ? [] : ["Copies"]),
-    ]) {
-      if (!/^[1-9]\d{0,4}$/.test(details[field] ?? ""))
-        throw new DeskError(
-          400,
-          "Enter a valid page and copy count (1–99,999).",
-        );
+  if (kind === "request") {
+    const error=checkPrinting(service,details);
+    if(error) throw new DeskError(400,error);
+    if(!academic&&!profile&&!affidavit){
+      const problem=checkGeneral(group[0],service,details);
+      if(problem) throw new DeskError(400,problem);
     }
   }
   return {

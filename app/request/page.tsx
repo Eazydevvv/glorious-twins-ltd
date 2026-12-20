@@ -1,15 +1,17 @@
 "use client";
-import { Suspense, useState, useEffect, useRef, type ChangeEvent } from "react";
+import { Suspense, useState, useEffect, useRef, useId, type ChangeEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import {
   resolveItem,
   isUiGroup,
   academicFields,
-  validSession,
-  validBirthdate,
+  otherTranscriptFields,
+  checkAcademicDetails,
   type AcademicField,
 } from "@/lib/catalog";
+import { suggestionsFor,sessionChoices,yearChoices,feeSuggestions } from "@/lib/form-choices";
+import { validateContact,checkPrinting,printingOptions,checkGeneral,digitalHelpOptions } from "@/lib/request-validation";
 import ServiceGuide from "@/components/ServiceGuide";
 import { useCatalog } from "@/lib/use-catalog";
 import {
@@ -24,6 +26,7 @@ import { BUSINESS_PHONE } from "@/lib/business";
 import { postGuest, newTrackingCode } from "@/lib/desk-client";
 import type { GuestJob } from "@/lib/desk-types";
 import GuestJobPanel from "@/components/GuestJobPanel";
+import { prefilledReview } from "@/lib/whatsapp-request";
 import WhatsAppHandoff from "@/components/WhatsAppHandoff";
 import SelectDocuments, {type QueuedDocument} from "@/components/SelectDocuments";
 import CustomerHelp from "@/components/CustomerHelp";
@@ -31,7 +34,7 @@ import { loadDraft,saveDraft,loadTicket,saveTicket,clearDraft,clearTicket,rememb
 import { affidavitFields, checkAffidavitDetails, isAffidavitService } from "@/lib/affidavit";
 import { profileFor, profileFields, profileName, validateProfile, THIRD_PARTY_PERMISSION } from "@/lib/application-profiles";
 
-function options(label: string, values: string[]) {
+function options(label: string, values: readonly string[]) {
   return (
     <label>
       {label}
@@ -47,66 +50,53 @@ function options(label: string, values: string[]) {
   );
 }
 function AcademicInput({
-  field,
-  choice,
-  setChoice,
+  field, choice, setChoice, suggestions=[],
 }: {
   field: AcademicField;
   choice?: string;
   setChoice?: (value: string) => void;
+  suggestions?: readonly string[];
 }) {
+  const id=useId();
+  const inputRef=useRef<HTMLInputElement>(null);
   const label = field.name + (field.required ? "" : " (optional)");
-  const hint = field.hint || (/Matric/i.test(field.name)?"Your student identification number.":/Session of admission/i.test(field.name)?"The school year you started, for example 2018/2019.":/Session of graduation/i.test(field.name)?"The school year you finished, for example 2022/2023.":/Faculty/i.test(field.name)?"The faculty your department belongs to.":/LGA|Local Government Area/i.test(field.name)?"Your local government area.":/Surname/i.test(field.name)?"Your family name.":undefined);
+  const hint = field.hint || (/Matric/i.test(field.name)?"Your student identification number.":/Faculty/i.test(field.name)?"The faculty your department belongs to.":/LGA|Local Government Area/i.test(field.name)?"Your local government area.":/Surname/i.test(field.name)?"Your family name.":undefined);
+  const fixedChoices=field.type==="session"?sessionChoices():field.name.endsWith("(year)")?yearChoices():field.type==="select"?field.choices:undefined;
+  const inputType=field.type==="date"?"date":field.name.endsWith(" Email")?"email":/ Phone$/i.test(field.name)?"tel":"text";
   return (
-    <label>
-      {label}
-      {field.type === "select" ? (
-        <select
-          name={field.name}
-          required={field.required}
-          {...(setChoice
-            ? {
-                value: choice ?? "",
-                onChange: (e: ChangeEvent<HTMLSelectElement>) =>
-                  setChoice(e.target.value),
-              }
-            : { defaultValue: "" })}
-        >
-          <option value="" disabled>
-            Choose an option
-          </option>
-          {field.choices?.map((v) => (
-            <option key={v}>{v}</option>
-          ))}
+    <div>
+      <label htmlFor={id}>{label}</label>
+      {fixedChoices ? (
+        <select id={id} name={field.name} required={field.required}
+          aria-describedby={hint?id+"-hint":undefined}
+          {...(setChoice?{value:choice??"",onChange:(e:ChangeEvent<HTMLSelectElement>)=>setChoice(e.target.value)}:{defaultValue:""})}>
+          <option value="" disabled={field.required}>{field.type==="session"?"Choose academic session":field.name.endsWith("(year)")?"Choose year":"Choose an option"}</option>
+          {fixedChoices.map(v=><option key={v}>{v}</option>)}
         </select>
-      ) : field.type === "textarea" ? (
-        <textarea
-          name={field.name}
-          maxLength={field.max ?? 160}
-          required={field.required}
-        />
+      ) : field.type==="textarea" ? (
+        <textarea id={id} name={field.name} maxLength={field.max??160} required={field.required} aria-describedby={hint?id+"-hint":undefined}/>
       ) : (
-        <input
-          name={field.name}
-          type={field.type === "date" ? "date" : "text"}
-          required={field.required}
-          maxLength={field.max ?? (field.type === "session" ? 9 : 160)}
-          pattern={field.type === "session" ? "[0-9]{4}\\/[0-9]{4}" : undefined}
-          placeholder={field.type === "session" ? "YYYY/YYYY" : undefined}
-          min={field.type === "date" ? "1900-01-01" : undefined}
-          max={
-            field.type === "date"
-              ? new Date().toISOString().slice(0, 10)
-              : undefined
-          }
-        />
+        <>
+          {suggestions.length>0&&<select aria-label={"Choose a "+field.name+" suggestion"} value="" className="!bg-slate-50"
+            onChange={e=>{
+              if(inputRef.current && e.target.value) {
+                inputRef.current.value=e.target.value;
+              }
+            }}>
+            <option value="">Choose from common options (optional)</option>
+            {suggestions.map(v=><option key={v}>{v}</option>)}
+          </select>}
+          <input id={id} ref={inputRef} name={field.name} type={inputType}
+            required={field.required} maxLength={field.max??160}
+            placeholder={suggestions.length?"Or enter the exact value":undefined}
+            aria-describedby={hint?id+"-hint":undefined}
+            min={field.type==="date"?"1900-01-01":undefined}
+            max={field.type==="date"?new Date().toISOString().slice(0,10):undefined}
+          />
+        </>
       )}
-      {hint && (
-        <span className="mt-1 block text-xs font-normal text-slate-500">
-          {hint}
-        </span>
-      )}
-    </label>
+      {hint&&<span id={id+"-hint"} className="mt-1 block text-xs font-normal text-slate-500">{hint}</span>}
+    </div>
   );
 }
 function Desk({
@@ -133,15 +123,19 @@ function Desk({
   const [group, setGroup] = useState(()=>groups.find(g=>g[0]===restored?.groupId)??initialGroup);
   const [item, setItem] = useState(()=>restored?.service??resolveItem(group, p.get("item")));
   const [ask, setAsk] = useState(()=>restored?.ask??(p.get("ask") === "1"));
+  const [faculty,setFaculty]=useState(restored?.fields.Faculty??"");
   const [school, setSchool] = useState(restored?.fields.Institution??"");
   const [queue,setQueue]=useState<QueuedDocument[]>([]);
   const [msg, setMsg] = useState("");
+  const [whatsappPreview,setWhatsappPreview]=useState("");
   const [academicChoice, setAcademicChoice] = useState<Record<string, string>>(()=>({
     ...(restored?.fields["Transcript type"]?{"Transcript type":restored.fields["Transcript type"]}:{}),
     ...(restored?.fields.Fulfilment?{Fulfilment:restored.fields.Fulfilment}:{}),
   }));
   const [draft, setDraft] = useState<Record<string, unknown> | null>(null);
   const [busy, setBusy] = useState(false);
+  const submitLock=useRef(false);
+  const [invalidNotice,setInvalidNotice]=useState("");
   const [error, setError] = useState("");
   const [created, setCreated] = useState<{
     code: string;
@@ -152,6 +146,8 @@ function Desk({
   const [copies, setCopies] = useState(restored?.fields.Copies??"1");
   const [sides, setSides] = useState(restored?.fields.Sides??"");
   const formRef=useRef<HTMLFormElement>(null);
+  const formErrorRef=useRef<HTMLParagraphElement>(null);
+  useEffect(()=>{if(error)formErrorRef.current?.focus();},[error]);
   const restoredOnce=useRef(false);
   const recoverRef=useRef(resume);
   useEffect(()=>{
@@ -183,13 +179,13 @@ function Desk({
     if(!window.confirm(pendingCode?"Clear this unfinished form? The prior submission might already exist; its tracking code remains available on Track request.":"Clear this unfinished form and start again?"))return;
     clearDraft();if(pendingCode){const ticket=loadTicket();if(ticket?.route===route)saveTicket({...ticket,resumeOnRequest:false});}recoverRef.current=null;setPendingCode("");setRecovery("idle");
     formRef.current?.reset();restoredOnce.current=true;
-    setGroup(initialGroup);setItem(resolveItem(initialGroup,p.get("item")));setAsk(p.get("ask")==="1");setSchool("");setAcademicChoice({});setPages("");setCopies("1");setSides("");setQueue([]);setMsg("");setDraft(null);setError("");setRevision(0);setSaveFeedback("Saved form cleared.");
+    setGroup(initialGroup);setItem(resolveItem(initialGroup,p.get("item")));setAsk(p.get("ask")==="1");setSchool("");setFaculty("");setAcademicChoice({});setPages("");setCopies("1");setSides("");setQueue([]);setMsg("");setDraft(null);setError("");setRevision(0);setSaveFeedback("Saved form cleared.");
   }
   function startAnother(){
     // Do not delete the submitted server request. Keep its code in the track page
     // unless the user explicitly chooses to forget it.
     formRef.current?.reset();recoverRef.current=null;setPendingCode("");setCreated(null);setRecovery("idle");setQueue([]);setMsg("");setDraft(null);setRevision(0);
-    clearDraft();setGroup(initialGroup);setItem(resolveItem(initialGroup,p.get("item")));setAsk(p.get("ask")==="1");setSchool("");setAcademicChoice({});setPages("");setCopies("1");setSides("");setError("");setSaveFeedback("");
+    clearDraft();setGroup(initialGroup);setItem(resolveItem(initialGroup,p.get("item")));setAsk(p.get("ask")==="1");setSchool("");setFaculty("");setAcademicChoice({});setPages("");setCopies("1");setSides("");setError("");setSaveFeedback("");
     const t=loadTicket();if(t?.route===route)saveTicket({...t,resumeOnRequest:false});
     restoredOnce.current=true;
   }
@@ -203,7 +199,8 @@ function Desk({
   );
   const phone = process.env.NEXT_PUBLIC_GT_WHATSAPP?.trim() || BUSINESS_PHONE;
   async function submitRequest() {
-    if (!draft || busy) return;
+    if (!draft || submitLock.current) return;
+    submitLock.current=true;
     setBusy(true);
     setError("");
     const code=String(draft.code);
@@ -226,6 +223,7 @@ function Desk({
           : "Could not save. Retry with the same request.",
       );
     } finally {
+      submitLock.current=false;
       setBusy(false);
     }
   }
@@ -256,7 +254,7 @@ function Desk({
           initialQueue={queue}
         />
         <div className="mt-5">
-          <WhatsAppHandoff saved phone={phone} message={(msg || "Hello Glorious Twins. I would like help with my saved request.") + "\nPublic request reference: " + created.job.reference} />
+          <WhatsAppHandoff saved phone={phone} message={"Hello Glorious Twins. I would like help with my saved request.\nCategory — "+created.job.category+"\nService — "+created.job.service+"\nPublic request reference: "+created.job.reference} />
         </div>
       </main>
     );
@@ -279,20 +277,29 @@ function Desk({
         {ask ? "Ask about a service" : "Request a service"}
       </h1>
       <p className="mb-6 text-slate-600">
-        No account required. Choose online tracking or WhatsApp after reviewing your request.
+        No account required. Fill in your details, review them, then choose online tracking or WhatsApp. Fields marked optional can be left blank.
       </p>
       <div className="mb-5"><CustomerHelp askHref={!ask?"/request?service="+encodeURIComponent(group[0])+"&item="+encodeURIComponent(item)+"&ask=1":undefined}/></div>
       <div className="mb-5 rounded-xl border border-slate-200 bg-white p-4 text-sm">
-        <label className="flex items-start gap-2 !font-normal"><input type="checkbox" className="!mt-1 !w-4 shrink-0" checked={remember} onChange={e=>{const value=e.target.checked;setRemember(value);setRememberState(value);setSaveFeedback(value?"Automatic saving enabled for this tab.":"Automatic saving off. Previously saved form and code cleared.");if(value)setRevision(n=>n+1);}}/> Remember my form in this tab</label>
+        <label className="flex items-start gap-2 !font-normal"><input type="checkbox" className="!mt-1 !w-4 shrink-0" checked={remember} disabled={busy} onChange={e=>{const value=e.target.checked;setRemember(value);setRememberState(value);setSaveFeedback(value?"Automatic saving enabled for this tab.":"Automatic saving off. Previously saved form and code cleared.");if(value)setRevision(n=>n+1);}}/> Remember my form in this tab</label>
         <p className="mt-2 text-xs leading-5 text-slate-600">Refresh without losing typed details. Files must be selected again. Turn this off on shared computers; saved drafts expire after 2 hours. Consent is not saved.</p>
         {saveFeedback&&<p role="status" className="mt-2 font-semibold text-teal-800">{saveFeedback}</p>}
-        <button type="button" onClick={clearForm} className="mt-2 text-xs font-semibold text-red-800 underline">Clear saved form</button>
+        <button type="button" disabled={busy} onClick={clearForm} className="mt-2 text-xs font-semibold text-red-800 underline">Clear saved form</button>
       </div>
-      {pendingCode&&<div className="mb-4 rounded-xl bg-amber-50 p-4 text-sm"><p>A previous submission may already be saved. Retry the same request to avoid creating a duplicate. If it already exists, changes to this form will not change that earlier request.</p><Link href="/track" className="mt-2 block font-semibold text-teal-800 underline">Check the earlier request</Link><button type="button" onClick={()=>{if(window.confirm("Start another request? The previous request may already exist."))startAnother();}} className="mt-2 block font-semibold text-teal-800 underline">Start a different request</button></div>}
+      {pendingCode&&!busy&&<div className="mb-4 rounded-xl bg-amber-50 p-4 text-sm"><p>A previous submission may already be saved. Retry the same request to avoid creating a duplicate. If it already exists, changes to this form will not change that earlier request.</p><Link href="/track" className="mt-2 block font-semibold text-teal-800 underline">Check the earlier request</Link><button type="button" onClick={()=>{if(window.confirm("Start another request? The previous request may already exist."))startAnother();}} className="mt-2 block font-semibold text-teal-800 underline">Start a different request</button></div>}
       <form
         ref={formRef}
         className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6"
+        onInvalidCapture={e=>{
+          const field=formRef.current?.querySelector("input:invalid,select:invalid,textarea:invalid")??e.target;
+          if(field instanceof HTMLInputElement||field instanceof HTMLSelectElement||field instanceof HTMLTextAreaElement){
+            setInvalidNotice("Please check "+(field.name==="Consent"?"the consent checkbox":field.name||"the highlighted field")+". "+field.validationMessage);
+          }
+        }}
         onChange={() => {
+          setInvalidNotice("");
+          const value=formRef.current?.elements.namedItem("Faculty");
+          if(value instanceof HTMLInputElement)setFaculty(value.value);
           setRevision(n=>n+1);
           setMsg("");
           setDraft(null);
@@ -300,6 +307,7 @@ function Desk({
         }}
         onSubmit={(e) => {
           e.preventDefault();
+          setInvalidNotice("");
           setError("");
           const formData = new FormData(e.currentTarget);
           const contact = {
@@ -311,14 +319,8 @@ function Desk({
             phone: String(formData.get("Phone") || "").trim(),
             email: String(formData.get("Email") || "").trim(),
           };
-          if ((transcript || affidavit || profile) && (!contact.phone || !contact.email)) {
-            setError("Enter both your phone number and email for this request.");
-            return;
-          }
-          if (!contact.phone && !contact.email) {
-            setError("Enter a phone number or email address.");
-            return;
-          }
+          const contactProblem=validateContact(contact,Boolean(transcript||affidavit||profile));
+          if(contactProblem){setError(contactProblem);return;}
           const nonDetails = new Set([
             "Category",
             "Service",
@@ -330,19 +332,20 @@ function Desk({
           const details = Object.fromEntries(
             Array.from(formData.entries())
               .filter(([k]) => !nonDetails.has(k))
-              .map(([k, v]) => [k, String(v)]),
+              .map(([k, v]) => [k, String(v).trim()])
+              .filter(([,v])=>v),
           );
-          for (const f of fields) {
-            const value = (details[f.name] ?? "").trim();
-            if (
-              (f.required && !value) ||
-              (value &&
-                ((f.type === "session" && !validSession(value)) ||
-                  (f.type === "date" && !validBirthdate(value))))
-            ) {
-              setError("Please check " + f.name + ".");
-              return;
-            }
+          if(!ask&&academic&&!profile){
+            const problem=checkAcademicDetails(group[0],item,details);
+            if(problem){setError(problem);return;}
+          }
+          if(!ask&&print){
+            const problem=checkPrinting(item,details);
+            if(problem){setError(problem);return;}
+          }
+          if(!ask&&!academic&&!profile&&!affidavit){
+            const problem=checkGeneral(group[0],item,details);
+            if(problem){setError(problem);return;}
           }
           if (profile) {
             const problem = validateProfile(profile,details);
@@ -355,9 +358,12 @@ function Desk({
               return;
             }
           }
+          let trackingCode:string;
+          try {trackingCode=String(pendingCode||draft?.code||newTrackingCode());}
+          catch {setError("This browser cannot create a secure tracking code. Please use the HTTPS website or contact us on WhatsApp.");return;}
           setDraft({
             action: "create",
-            code: String(pendingCode || draft?.code || newTrackingCode()),
+            code: trackingCode,
             kind: ask ? "enquiry" : "request",
             category: group[1],
             service: item,
@@ -365,9 +371,11 @@ function Desk({
             details,
             consent: formData.get("Consent") === "yes",
           });
-          const lines = Array.from(formData.entries())
+          const entries:[string,string][] = Array.from(formData.entries())
             .filter(([k, v]) => k !== "Consent" && k !== THIRD_PARTY_PERMISSION && String(v).trim())
-            .map(([k, v]) => (affidavit && k === "Phone" ? "Applicant Phone Number" : affidavit && k === "Email" ? "Applicant Email" : k) + " — " + String(v).trim());
+            .map(([k, v]) => [affidavit && k === "Phone" ? "Applicant Phone Number" : affidavit && k === "Email" ? "Applicant Email" : k, String(v).trim()]);
+          const lines=entries.map(([key,value])=>key+" — "+value);
+          setWhatsappPreview(prefilledReview(entries,ask));
           setMsg(
             [
               "Hello Glorious Twins! " +
@@ -377,9 +385,11 @@ function Desk({
               ...lines,
             ].join("\n"),
           );
-          requestAnimationFrame(() =>
-            document.getElementById("review")?.focus(),
-          );
+          requestAnimationFrame(() => {
+            const panel=document.getElementById("review");
+            panel?.focus({preventScroll:true});
+            panel?.scrollIntoView({behavior:"smooth",block:"start"});
+          });
         }}
       >
         <fieldset disabled={busy} className="space-y-5 min-w-0">
@@ -395,6 +405,7 @@ function Desk({
                   setRevision(n=>n+1);
                   setQueue([]);
                   setAcademicChoice({});
+                  setFaculty("");
                   setMsg("");
                   setDraft(null);
                   setError("");
@@ -415,6 +426,7 @@ function Desk({
                 setQueue([]);
                 setItem(g[2]);
                 setSchool("");
+                setFaculty("");
                 setAcademicChoice({});
               }}
             >
@@ -430,6 +442,7 @@ function Desk({
               value={item}
               onChange={(e) => {
                 setItem(e.target.value);
+                setFaculty("");
                 setQueue([]);
                 setAcademicChoice({});
               }}
@@ -469,6 +482,7 @@ function Desk({
                     >
                       <AcademicInput
                         field={field}
+                        suggestions={suggestionsFor(field.name,group[0],faculty)}
                         choice={academicChoice[field.name]}
                         setChoice={
                           field.name === "Transcript type" ||
@@ -485,18 +499,16 @@ function Desk({
                   ))}
                 </div>
                 {transcript && (
-                  <p className="rounded-xl bg-[#FAF8F4] p-3 text-xs leading-6 text-slate-700">
-                    You can attach the required documents after submitting and
-                    saving your private tracking code, if secure uploads are
-                    enabled. This request will be reviewed by Glorious Twins
-                    staff; it is not an official university application.
-                  </p>
+                  <div className="rounded-xl bg-[#FAF8F4] p-3 text-xs leading-6 text-slate-700 space-y-2">
+                    {group[0] === "ui-pg" && <p>For an official postgraduate transcript, supply the receiving institution’s official email address. A request to a personal email is treated as a student copy. Pay official university fees directly through the postgraduate portal.</p>}
+                    {group[0] === "ui-main" && <p>Official transcripts are sent to receiving institutions or organisations. If you need a copy for yourself, select Student copy. First-time applicants should confirm their departmental transcript is ready.</p>}
+                    {group[0] === "ui-affiliate" && <p>Ask your affiliated institution to forward your records to UI and confirm receipt before applying. Staff will help you confirm the required supporting documents.</p>}
+                    {group[0] === "ui-dlc" && <p>UI directs Distance Learning graduates to the DLC Centre for transcript processing, rather than the undergraduate transcript portal. Staff can help confirm the DLC procedure.</p>}
+                    <p>You can attach the required documents after submitting and saving your private tracking code, if secure uploads are enabled. This request will be reviewed by Glorious Twins staff; it is not an official university application.</p>
+                  </div>
                 )}
                 {pay && (
-                  <label>
-                    Fee type or biller
-                    <input name="Fee or biller" maxLength={160} required />
-                  </label>
+                  <AcademicInput field={{name:"Fee or biller",required:true,max:160,hint:"Choose a common fee type or enter the official biller."}} suggestions={feeSuggestions} />
                 )}
                 {item === "NYSC appointment" && (
                   <label>
@@ -524,7 +536,7 @@ function Desk({
                     <div className="grid gap-4 sm:grid-cols-2">
                       {section.fields.map(field => (
                         <div key={field.name} className={field.type === "textarea" ? "min-w-0 sm:col-span-2" : "min-w-0"}>
-                          <AcademicInput field={field} />
+                          <AcademicInput field={field} suggestions={suggestionsFor(field.name,group[0],faculty)} />
                         </div>
                       ))}
                     </div>
@@ -561,13 +573,13 @@ function Desk({
                 <h3 className="font-bold text-[#102E3B]">Deponent information</h3>
                 <div className="grid gap-4 sm:grid-cols-2">
                   {affidavitFields.slice(0, 8).map(field => (
-                    <div key={field.name} className={field.name === "Residential Address" || field.name === "Deponent Name" ? "min-w-0 sm:col-span-2" : "min-w-0"}><AcademicInput field={field} /></div>
+                    <div key={field.name} className={field.name === "Residential Address" || field.name === "Deponent Name" ? "min-w-0 sm:col-span-2" : "min-w-0"}><AcademicInput field={field} suggestions={suggestionsFor(field.name,group[0],faculty)} /></div>
                   ))}
                 </div>
                 <h3 className="border-t pt-4 font-bold text-[#102E3B]">Affidavit information</h3>
                 <div className="grid gap-4 sm:grid-cols-2">
                   {affidavitFields.slice(8).map(field => (
-                    <div key={field.name} className={field.type === "textarea" || field.name === "Preferred Court" ? "min-w-0 sm:col-span-2" : "min-w-0"}><AcademicInput field={field} /></div>
+                    <div key={field.name} className={field.type === "textarea" || field.name === "Preferred Court" ? "min-w-0 sm:col-span-2" : "min-w-0"}><AcademicInput field={field} suggestions={suggestionsFor(field.name,group[0],faculty)} /></div>
                   ))}
                 </div>
               </section>
@@ -608,6 +620,7 @@ function Desk({
                 confirmation.
               </p>
             )}
+            {!ask&&group[0]==="digital-services"&&digitalHelpOptions[item]&&options("Assistance type",digitalHelpOptions[item])}
             {!ask && print && (
               <>
                 <label>
@@ -637,13 +650,13 @@ function Desk({
                   </label>
                 )}
                 {item === "Scanning" ? (
-                  options("Output", ["PDF", "JPEG"])
+                  options("Output", printingOptions.Output)
                 ) : item === "Binding" ? (
-                  options("Binding", ["Spiral", "Other / discuss"])
+                  options("Binding", printingOptions.Binding)
                 ) : (
                   <>
-                    {options("Paper", ["A4", "A3", "Other / discuss"])}
-                    {options("Ink", ["Black and white", "Colour", "Mixed"])}
+                    {options("Paper", printingOptions.Paper)}
+                    {options("Ink", printingOptions.Ink)}
                     <label>
                       Printing sides
                       <select
@@ -653,8 +666,7 @@ function Desk({
                         required
                       >
                         <option value="">Choose sides</option>
-                        <option>Single-sided</option>
-                        <option>Double-sided</option>
+                        {printingOptions.Sides.map(v=><option key={v}>{v}</option>)}
                       </select>
                     </label>
                     {pageCount > 0 && copyCount > 0 && sides && (
@@ -675,7 +687,7 @@ function Desk({
                         </p>
                       </div>
                     )}
-                    {options("Finishing", ["None", "Staple", "Bind"])}
+                    {options("Finishing", printingOptions.Finishing)}
                   </>
                 )}
                 <label>
@@ -757,6 +769,13 @@ function Desk({
                       "Personal copy",
                       "Other",
                     ])}
+                    {group[0]==="other-institutions"&&<section className="space-y-4">
+                      <h3 className="font-bold text-[#102E3B]">Academic and recipient details (if available)</h3>
+                      <p className="text-sm text-slate-600">Provide the details you already have. Staff will check the requirements for your particular school.</p>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        {otherTranscriptFields().map(field=><div key={field.name} className={field.type==="textarea"?"sm:col-span-2":""}><AcademicInput field={field} suggestions={suggestionsFor(field.name,group[0],faculty)}/></div>)}
+                      </div>
+                    </section>}
                   </>
                 )}
                 {group[0] === "consultancy" &&
@@ -775,10 +794,7 @@ function Desk({
                   </label>
                 )}
                 {pay && (
-                  <label>
-                    Fee type or biller
-                    <input name="Fee or biller" required />
-                  </label>
+                  <AcademicInput field={{name:"Fee or biller",required:true,max:160,hint:"Choose a common fee type or enter the official biller."}} suggestions={feeSuggestions} />
                 )}
               </>
             )}
@@ -828,8 +844,9 @@ function Desk({
                   type="tel"
                   autoComplete="tel"
                   maxLength={30}
-                  placeholder="+234…"
+                  placeholder="+234… or 080…"
                 />
+                <span className="mt-1 block text-xs font-normal text-slate-600">Outside Nigeria? Include your country code.</span>
               </label>
               <label>
                 {affidavit ? "Applicant Email" : transcript || profile ? "Email address" : "Email (optional if phone provided)"}
@@ -859,13 +876,16 @@ function Desk({
             Enter only the details requested. Never include passwords, OTPs,
             card details, NIN, bank credentials or payment references in this form.
           </p>
-          <button className="w-full rounded-xl bg-[#102E3B] py-4 font-bold text-white">
+          {invalidNotice&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-800">{invalidNotice}</p>}
+          <button type="submit" className="w-full rounded-xl bg-[#102E3B] py-4 font-bold text-white">
             Review request
           </button>
         </fieldset>
       </form>
       {error && (
         <p
+          ref={formErrorRef}
+          tabIndex={-1}
           role="alert"
           className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-800"
         >
@@ -886,10 +906,10 @@ function Desk({
             {!ask && (uploadsEnabled?<SelectDocuments group={group[0]} service={item} queue={queue} onChange={setQueue} disabled={busy}/>:<p className="my-3 rounded-lg bg-amber-50 p-3 text-sm">Online document uploads are awaiting setup. You can still save a request and arrange documents with staff.</p>)}
             <button type="button" disabled={busy || !draft} onClick={submitRequest}
               className="mt-2 w-full rounded-xl bg-[#102E3B] p-4 font-bold text-white disabled:opacity-50">
-              {busy ? "Saving request…" : "Submit request & get tracking code"}
+              {busy ? "Saving request… Please wait" : pendingCode ? "Retry same request & get tracking code" : "Submit request & get tracking code"}
             </button>
           </section>
-          <WhatsAppHandoff key={String(draft?.code ?? "")} phone={phone} message={msg} saved={false} />
+          <WhatsAppHandoff key={String(draft?.code ?? "")+msg} phone={phone} message={msg} saved={false} preview={whatsappPreview} disabled={busy} />
           <p className="mt-3 text-xs text-slate-600">Reviewing alone does not send or book anything.</p>
         </section>
       )}

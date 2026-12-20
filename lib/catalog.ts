@@ -1,3 +1,5 @@
+import { validContactPhone } from "./request-validation";
+import { nigeriaStates } from "./form-choices";
 // Single service catalog shared by the public forms and the staff desk.
 // Prices are the business-supplied guide, not independently verified UI tariffs.
 export const uiIds = ["ui-main", "ui-pg", "ui-affiliate", "ui-dlc"] as const;
@@ -436,45 +438,16 @@ const levels = [
   "Other",
 ];
 const pgLevels = ["PGD", "Master's", "PhD", "Other postgraduate programme"];
-const states = [
-  "Abia",
-  "Adamawa",
-  "Akwa Ibom",
-  "Anambra",
-  "Bauchi",
-  "Bayelsa",
-  "Benue",
-  "Borno",
-  "Cross River",
-  "Delta",
-  "Ebonyi",
-  "Edo",
-  "Ekiti",
-  "Enugu",
-  "FCT (Abuja)",
-  "Gombe",
-  "Imo",
-  "Jigawa",
-  "Kaduna",
-  "Kano",
-  "Katsina",
-  "Kebbi",
-  "Kogi",
-  "Kwara",
-  "Lagos",
-  "Nasarawa",
-  "Niger",
-  "Ogun",
-  "Ondo",
-  "Osun",
-  "Oyo",
-  "Plateau",
-  "Rivers",
-  "Sokoto",
-  "Taraba",
-  "Yobe",
-  "Zamfara",
-];
+export function otherTranscriptFields():AcademicField[] {
+  return [
+    text("Matriculation number",false,60),
+    text("Faculty",false),text("Department",false),text("Programme",false),
+    {name:"Session of admission",type:"session",required:false},
+    {name:"Session of graduation",type:"session",required:false},
+    text("Destination country",false,100),
+    {name:"Destination address or email",type:"textarea",required:false,max:500,hint:"If known, enter the recipient or full destination. Staff will confirm the institution's requirements."},
+  ];
+}
 export function academicFields(
   id: string,
   item: string,
@@ -568,7 +541,7 @@ export function academicFields(
     );
     if (values.Fulfilment === "Nationwide delivery")
       fields.push(
-        select("Delivery state", states),
+        select("Delivery state", nigeriaStates),
         text("Delivery town"),
         {
           name: "Delivery address",
@@ -617,11 +590,16 @@ export function academicFields(
   if (["NERD registration", "Project submission"].includes(item))
     fields.push(text("Programme"), text("Project title", false));
   if (item === "Clearance") fields.push(text("Clearance type"));
+  if (item === "Certificate collection") fields.push(select("Document preparation",["All listed documents ready","Some documents missing","Not sure — ask staff"],false));
+  if (item === "NYSC appointment") fields.push(select("NYSC assistance type",["Full-time / corps member registration","Mobilization or Senate list guidance","Appointment for biometrics","Not sure — ask staff"],false));
+
   return fields;
 }
 export function validSession(value: string): boolean {
   return (
     /^\d{4}\/\d{4}$/.test(value) &&
+    Number(value.slice(0, 4)) >= 1900 &&
+    Number(value.slice(0, 4)) <= new Date().getFullYear() &&
     Number(value.slice(0, 4)) + 1 === Number(value.slice(5))
   );
 }
@@ -669,9 +647,17 @@ export function checkAcademicDetails(
   const graduation = details["Session of graduation"];
   if (admission && graduation && graduation < admission)
     return "Graduation session cannot precede the admission session.";
+  if (item === "Transcript application") {
+    const type = details["Transcript type"] ?? "";
+    const country = (details["Destination country"] ?? "").trim().toLowerCase();
+    if (type.includes("outside Nigeria") && country === "nigeria")
+      return "For an outside-Nigeria transcript, choose the actual overseas destination country.";
+    if (type.includes("within Nigeria") && country !== "nigeria")
+      return "For a within-Nigeria transcript, enter Nigeria as the destination country.";
+  }
   if (
     details["Delivery phone"] &&
-    !/^\+?[0-9 ()-]{7,30}$/.test(details["Delivery phone"])
+    !validContactPhone(details["Delivery phone"])
   )
     return "Enter a valid delivery phone number.";
   if (
