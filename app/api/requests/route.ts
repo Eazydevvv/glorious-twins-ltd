@@ -78,7 +78,7 @@ export async function POST(req: Request) {
         catalogGroup(values.category) ?? "",
         values.service,
       );
-      const profile = values.kind === "request" ? profileFor(catalogGroup(values.category) ?? "", values.service) : null;
+      const profile = values.kind === "request" ? profileFor(catalogGroup(values.category) ?? "", values.service, values.details) : null;
       const created = {
         ...values,
         requirements: profile ? profileChecklist(profile) : (entry?.requirements ?? []),

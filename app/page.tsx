@@ -17,7 +17,6 @@ import {
   BookOpen,
   Globe2,
   CheckCircle2,
-  Building2,
   Truck,
   ChevronRight,
   Search,
@@ -30,10 +29,11 @@ import {
 } from "lucide-react";
 
 const services = [
-  { id: "ui-main", title: "UI Main Campus (Full-time)", icon: GraduationCap },
-  { id: "ui-pg", title: "UI Postgraduate College", icon: BookOpen },
-  { id: "ui-affiliate", title: "UI Affiliated Institutions", icon: Building2 },
-  { id: "ui-dlc", title: "UI Distance Learning Centre", icon: Truck },
+  { title: "NERD registration", description: "Full-time, part-time, distance learning and more", href: "/services?q=NERD", icon: FileCheck2 },
+  { title: "Transcript application", description: "Student, local, international and WES copies", href: "/services?q=Transcript", icon: GraduationCap },
+  { title: "NYSC assistance", description: "Registration, exemption and exclusion guidance", href: "/services?q=NYSC", icon: Globe2 },
+  { title: "Certificates & verification", description: "Find the correct records service", href: "/services?q=Certificate", icon: BookOpen },
+  { title: "DLC services", description: "Course materials, admission and registration", href: "/services?category=ui-dlc", icon: Truck },
 ];
 
 const audiences = [
@@ -41,7 +41,7 @@ const audiences = [
     title: "Other schools",
     description: "Academic services beyond UI.",
     icon: GraduationCap,
-    href: "/request?service=other-institutions",
+    href: "/services?category=other-institutions",
   },
   {
     title: "DLC course materials",
@@ -59,7 +59,7 @@ const audiences = [
     title: "International clients",
     description: "Transcripts and credential support from abroad.",
     icon: Globe2,
-    href: "/request?service=ui-main&item=Transcript%20application",
+    href: "/services?q=Transcript",
   },
 ];
 
@@ -95,9 +95,9 @@ export default function Home() {
           <div className="pointer-events-none absolute -right-40 -top-40 h-[500px] w-[500px] rounded-full border border-white/10" />
           <div className="pointer-events-none absolute -right-20 -top-20 h-[350px] w-[350px] rounded-full border border-white/10" />
 
-          <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-5 py-20 md:py-28 lg:grid-cols-[1.2fr_0.8fr] lg:px-8">
+          <div className="relative mx-auto grid max-w-7xl items-center gap-8 px-5 py-10 sm:gap-12 sm:py-20 md:py-28 lg:grid-cols-[1.2fr_0.8fr] lg:px-8">
             <div>
-              <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-[#D4AF37]/30 bg-[#D4AF37]/10 px-4 py-2 text-xs font-medium text-[#E8CB81]">
+              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#D4AF37]/30 bg-[#D4AF37]/10 px-4 py-2 text-xs font-medium text-[#E8CB81]">
                 <Globe2 size={15} />
                 Serving Nigeria and beyond
               </div>
@@ -107,27 +107,27 @@ export default function Home() {
                 <span className="text-[#E8CB81]">made easier.</span>
               </h1>
 
-              <p className="mt-6 max-w-xl text-base leading-8 text-slate-300 md:text-lg">
+              <p className="mt-4 max-w-xl text-base leading-7 text-slate-300 md:text-lg">
                 Academic, professional and digital services for students,
                 graduates, businesses and international clients. Get the
                 assistance you need, wherever you are.
               </p>
 
-              <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <div className="mt-6 grid grid-cols-2 gap-2 sm:flex sm:gap-3">
                 <a
-                  href="#services"
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#D4AF37] px-6 py-4 font-semibold text-[#102E3B] transition hover:bg-[#E8CB81]"
+                  href="/services"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#D4AF37] px-3 py-3 text-center text-sm font-semibold text-[#102E3B] transition hover:bg-[#E8CB81] sm:px-6 sm:py-4 sm:text-base"
                 >
-                  Explore Our Services
-                  <ArrowRight size={19} />
+                  Browse all services
+                  <ArrowRight size={19} className="shrink-0" />
                 </a>
 
                 <a
-                  href="/request?service=consultancy&ask=1"
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/30 px-6 py-4 font-semibold transition hover:bg-white/10"
+                  href="/services?q=NERD"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D4AF37]/60 px-3 py-3 text-center text-sm font-semibold text-[#E8CB81] transition hover:bg-white/10 sm:px-6 sm:py-4 sm:text-base"
                 >
-                  Consultancy
-                  <ArrowUpRight size={18} />
+                  NERD registration
+                  <ArrowUpRight size={18} className="shrink-0" />
                 </a>
               </div>
 
@@ -145,11 +145,10 @@ export default function Home() {
 
             {/* Quick service navigation */}
             <div className="rounded-2xl bg-white p-6 text-[#102E3B] shadow-2xl sm:p-8">
-              <h2 className="text-2xl font-bold">How can we help you?</h2>
+              <h2 className="text-2xl font-bold">Popular services</h2>
 
               <p className="mt-2 text-sm leading-6 text-slate-500">
-                Choose your UI campus or programme to see its services and
-                requirements.
+                Select a service, then choose the institution that applies to you.
               </p>
 
               <div className="mt-6 space-y-3">
@@ -158,16 +157,17 @@ export default function Home() {
 
                   return (
                     <a
-                      key={service.id}
-                      href={`/request?service=${service.id}`}
+                      key={service.title}
+                      href={service.href}
                       className="group flex items-center gap-4 rounded-xl border border-slate-200 p-4 transition hover:border-[#D4AF37] hover:bg-[#FAF8F4]"
                     >
                       <div className="rounded-lg bg-[#F5F1E6] p-3 text-[#A1843C]">
                         <Icon size={21} />
                       </div>
 
-                      <span className="flex-1 text-sm font-semibold">
-                        {service.title}
+                      <span className="min-w-0 flex-1 text-sm">
+                        <span className="block font-semibold">{service.title}</span>
+                        <span className="mt-1 block text-xs leading-4 text-slate-500">{service.description}</span>
                       </span>
 
                       <ChevronRight
@@ -180,7 +180,7 @@ export default function Home() {
               </div>
 
               <a
-                href="#services"
+                href="/services"
                 className="mt-6 flex items-center justify-center gap-2 text-sm font-semibold text-[#102E3B] hover:text-[#A1843C]"
               >
                 View all services
@@ -327,7 +327,7 @@ export default function Home() {
               </p>
 
               <a
-                href="/request?service=ui-main&item=Transcript%20application"
+                href="/services?q=Transcript"
                 className="mt-7 inline-flex items-center gap-2 rounded-xl bg-[#D4AF37] px-6 py-4 font-semibold text-[#102E3B] transition hover:bg-[#E8CB81]"
               >
                 International Services
@@ -373,7 +373,8 @@ export default function Home() {
             <h3 className="mb-4 font-semibold text-white">Quick Links</h3>
 
             <div className="flex flex-col gap-3 text-sm">
-              <Link href="/#services">Our Services</Link>
+              <Link href="/services">All services</Link>
+              <Link href="/services?q=NERD">NERD registration</Link>
               <Link href="/#audience">Who We Serve</Link>
               <Link href="/request?service=consultancy&ask=1">Consultancy</Link>
               <Link href="/#how-it-works">How It Works</Link>

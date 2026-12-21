@@ -41,6 +41,7 @@ export type GuestJob = {
   category: string;
   service: string;
   serviceOption?: string;
+  serviceStage?: string;
   requirements?: string[];
   status: Status;
   createdAt: number;

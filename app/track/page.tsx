@@ -83,7 +83,7 @@ export default function TrackingPage() {
           {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
         </form>
         {active&&<GuestJobPanel key={active.code} code={active.code} initialJob={active.job} initialUploads={active.uploadsEnabled}/>}
-        <Link href="/#services" className="mt-5 inline-block text-sm font-semibold text-teal-800 underline">Start a new service request</Link>
+        <Link href="/services" className="mt-5 inline-block text-sm font-semibold text-teal-800 underline">Start a new service request</Link>
       </main>
     </>
   );

@@ -33,6 +33,7 @@ import {
 import Link from "next/link";
 import { ExternalLink, Settings2 } from "lucide-react";
 import { getStaff, readResponse } from "@/lib/desk-client";
+import { isNerdService, nerdModeLabel, NERD_STAGES } from "@/lib/application-profiles";
 import {
   STATUSES,
   money,
@@ -131,6 +132,7 @@ function JobEditor({
           <p className="mt-1 text-sm font-semibold text-[#102E3B]">
             {job.category}
           </p>
+          {isNerdService(job.service) && job.kind==="request" && <p className="mt-1 text-sm font-medium text-teal-800">{nerdModeLabel(job.details["Programme Type"]) || "Study mode not recorded"}{NERD_STAGES.find(s=>s===job.details["NERD assistance stage"]) ? " · "+job.details["NERD assistance stage"] : ""}</p>}
           <p className="mt-1 text-sm text-slate-500">
             {timeLabel(job.createdAt)}
           </p>
@@ -409,6 +411,8 @@ export default function StaffPage() {
         j.service,
         j.category,
         j.details["Transcript type"],
+        j.details["Programme Type"],
+        j.details["NERD assistance stage"],
         j.contact.name,
         j.contact.email,
         j.contact.phone,

@@ -36,6 +36,32 @@ const school = (label: string, required: boolean): Section => ({
 });
 const images: DocumentSpec["types"] = ["jpg", "png"];
 const documents: DocumentSpec["types"] = ["pdf", "jpg", "png"];
+export const NERD_MODES = [
+  { id: "full-time", label: "Full-time" },
+  { id: "part-time", label: "Part-time" },
+  { id: "distance-learning", label: "Distance learning / online" },
+  { id: "sandwich", label: "Sandwich" },
+  { id: "hybrid", label: "Hybrid / blended" },
+  { id: "other", label: "Other / not sure — confirm with staff" },
+] as const;
+export const NERD_STAGES = [
+  "New registration / onboarding",
+  "Project upload / clearance",
+  "Registration and project clearance",
+  "Not sure — ask staff",
+] as const;
+export function nerdModeLabel(value: unknown): string {
+  if(typeof value !== "string") return "";
+  const key=value.trim().toLowerCase().replace(/\s+/g,"-");
+  return NERD_MODES.find(mode => mode.id===key || mode.label.toLowerCase()===value.trim().toLowerCase())?.label ?? "";
+}
+export function isNerdService(service: string) {
+  return ["nerd registration","nerd"].includes(service.toLowerCase().trim());
+}
+export function nerdStageNeedsProject(value: unknown) {
+  return value===NERD_STAGES[1] || value===NERD_STAGES[2];
+}
+const nerdStatusDoc:DocumentSpec={label:"Student-status attestation or programme evidence (review copy)",types:documents};
 const profiles: Record<ProfileId, Profile> = {
   nysc: {
     id: "nysc", title: "NYSC exemption / part-time exclusion assistance",
@@ -60,19 +86,24 @@ const profiles: Record<ProfileId, Profile> = {
   },
   nerd: {
     id: "nerd", title: "NERD registration assistance",
-    intro: "Prepare your personal, academic and supervisor information. Confirm the official requirements and final submission with the applicant.",
+    intro: "Choose your actual study mode and the stage of NERD assistance. Student onboarding and project clearance have different preparation steps. Final enrolment and verification are completed by the applicant on the official NERD portal.",
     sections: [
+      { title: "Study mode & assistance needed", fields: [
+        {...select("Programme Type",NERD_MODES.map(mode=>mode.label)),hint:"Choose the mode shown on your institution's academic record. DLC is not automatically the same as part-time."},
+        {...select("NERD assistance stage",[...NERD_STAGES]),hint:"New onboarding uses personal and academic details; project clearance also needs supervisor and HOD information."},
+      ] },
       { title: "Personal information", fields: [title(), ...names, gender, date("Date of Birth"), marital] },
       { title: "Contact information", fields: [text("Nationality"), text("State of Origin / Residence"), text("LGA"), text("Town / City", false), address("Residential Address")] },
-      { title: "Academic data", fields: [text("Institution"), text("Faculty"), text("Department"), text("Programme Category"), text("Programme Type"), text("Matriculation Number", true, 60), text("Course of Study")] },
+      { title: "Academic data", fields: [text("Institution"), text("Faculty"), text("Department"), text("Programme Category"), text("Matriculation Number", true, 60), text("Course of Study")] },
       { title: "Supervisor", fields: officialContactFields("Supervisor", true) },
       { title: "Co-supervisor (optional)", fields: officialContactFields("Co-Supervisor", false) },
       { title: "Head of Department (HOD)", fields: officialContactFields("HOD", true) },
     ],
-    officialOnly: ["Validated 11-digit NIN and NIN slip", "Next of kin full name, phone and email", "Original signed certification page", "Final Word project upload, if required by the official portal"],
+    officialOnly: ["Government-approved identity document, NIN/identity verification and any NIN slip requested by NERD", "Next of kin full name, phone and email, only if requested by the official portal", "Original signed certification page", "Final project upload in the format required by the official portal"],
     documents: [
       { label: "Passport photo", types: images },
       { label: "Certificate or statement of result", types: documents },
+      nerdStatusDoc,
       { label: "Project document (PDF or DOCX)", types: ["pdf", "docx"] },
       { label: "Certification page (redacted review copy)", types: documents },
     ],
@@ -94,9 +125,22 @@ const profiles: Record<ProfileId, Profile> = {
     thirdParty: true,
   },
 };
-export function profileFor(group: string, service: string): Profile | null {
+export function profileFor(group: string, service: string, details: Record<string, unknown> = {}): Profile | null {
   const s = service.toLowerCase().trim();
-  if (["nerd registration", "nerd"].includes(s)) return profiles.nerd;
+  if (isNerdService(s)) {
+    const base=profiles.nerd;
+    const stage=typeof details["NERD assistance stage"]==="string"?details["NERD assistance stage"].trim():"";
+    const mode=typeof details["Programme Type"]==="string"?details["Programme Type"].trim():"";
+    const newOnly=stage===NERD_STAGES[0] || stage===NERD_STAGES[3];
+    const centre=mode==="Part-time" || mode==="Distance learning / online" || mode==="Sandwich" || mode==="Hybrid / blended";
+    const sections=base.sections
+      .filter(section=>!newOnly || !["Supervisor","Co-supervisor (optional)","Head of Department (HOD)"].includes(section.title))
+      .map(section=>centre&&section.title==="Academic data"?{...section,fields:[...section.fields,text("Study centre / campus",false,160,"If shown on your programme record, tell us which study centre or campus you attend.")]}:section);
+    return {...base,sections,thirdParty:!newOnly,
+      documents:newOnly?base.documents.filter(doc=>!["Project document (PDF or DOCX)","Certification page (redacted review copy)"].includes(doc.label)):base.documents,
+      officialOnly:newOnly?base.officialOnly.slice(0,2):base.officialOnly,
+    };
+  }
   if (["nysc exemption certificate", "nysc exemption", "nysc exclusion", "nysc letter of exclusion", "part-time exclusion"].includes(s)) return profiles.nysc;
   if (s === "dlc application form" || (group === "consultancy" && s === "dlc admission")) return profiles.dlc;
   return null;
@@ -133,8 +177,8 @@ export function validateProfile(profile: Profile, details: Record<string, string
   }
   return null;
 }
-export function uploadDocuments(group: string, service: string): DocumentSpec[] {
-  const profile = profileFor(group, service);
+export function uploadDocuments(group: string, service: string, details: Record<string, unknown> = {}): DocumentSpec[] {
+  const profile = profileFor(group, service, details);
   if(profile)return profile.documents;
   const generic:DocumentSpec={label:"Supporting document",types:documents};
   // Preserve the previous generic label for existing requests and old tabs.

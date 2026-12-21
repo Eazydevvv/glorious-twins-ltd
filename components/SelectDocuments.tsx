@@ -1,10 +1,10 @@
 "use client";
 import {useState,useRef} from "react";
-import {uploadDocuments} from "@/lib/application-profiles";
+import {uploadDocuments, type DocumentSpec} from "@/lib/application-profiles";
 import {MAX_FILE_BYTES,MAX_FILES} from "@/lib/desk-types";
 export type QueuedDocument = {file:File; label:string};
-export default function SelectDocuments({group,service,queue,onChange,disabled}:{group:string;service:string;queue:QueuedDocument[];onChange:(queue:QueuedDocument[])=>void;disabled:boolean}){
- const options=uploadDocuments(group,service);
+export default function SelectDocuments({group,service,specs,queue,onChange,disabled}:{group:string;service:string;specs?:DocumentSpec[];queue:QueuedDocument[];onChange:(queue:QueuedDocument[])=>void;disabled:boolean}){
+ const options=specs??uploadDocuments(group,service);
  const [label,setLabel]=useState("");
  const [error,setError]=useState("");
  const input=useRef<HTMLInputElement>(null);

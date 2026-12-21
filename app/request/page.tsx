@@ -32,7 +32,7 @@ import SelectDocuments, {type QueuedDocument} from "@/components/SelectDocuments
 import CustomerHelp from "@/components/CustomerHelp";
 import { loadDraft,saveDraft,loadTicket,saveTicket,clearDraft,clearTicket,remembers,setRemember,formSnapshot,restoreFields } from "@/lib/guest-session";
 import { affidavitFields, checkAffidavitDetails, isAffidavitService } from "@/lib/affidavit";
-import { profileFor, profileFields, profileName, validateProfile, THIRD_PARTY_PERMISSION } from "@/lib/application-profiles";
+import { profileFor, profileFields, profileName, validateProfile, THIRD_PARTY_PERMISSION, nerdModeLabel, nerdStageNeedsProject, NERD_STAGES } from "@/lib/application-profiles";
 
 function options(label: string, values: readonly string[]) {
   return (
@@ -131,6 +131,8 @@ function Desk({
   const [academicChoice, setAcademicChoice] = useState<Record<string, string>>(()=>({
     ...(restored?.fields["Transcript type"]?{"Transcript type":restored.fields["Transcript type"]}:{}),
     ...(restored?.fields.Fulfilment?{Fulfilment:restored.fields.Fulfilment}:{}),
+    "Programme Type": nerdModeLabel(restored?.fields["Programme Type"]) || nerdModeLabel(p.get("mode")),
+    "NERD assistance stage": NERD_STAGES.find(stage=>stage===restored?.fields["NERD assistance stage"]) ?? "",
   }));
   const [draft, setDraft] = useState<Record<string, unknown> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -152,7 +154,7 @@ function Desk({
   const recoverRef=useRef(resume);
   useEffect(()=>{
     if(restoredOnce.current||!formRef.current||recovery!=="idle")return;
-    if(restored)restoreFields(formRef.current,restored.fields,new Set(["Category","Service","Transcript type","Fulfilment","Pages","Copies","Sides",...(!isUiGroup(group[0])&&!profileFor(group[0],item)?["Institution"]:[])]));
+    if(restored)restoreFields(formRef.current,restored.fields,new Set(["Category","Service","Transcript type","Fulfilment","Programme Type","NERD assistance stage","Pages","Copies","Sides",...(!isUiGroup(group[0])&&!profileFor(group[0],item)?["Institution"]:[])]));
     restoredOnce.current=true;
   },[restored,group,item,recovery]);
   useEffect(()=>{
@@ -179,13 +181,13 @@ function Desk({
     if(!window.confirm(pendingCode?"Clear this unfinished form? The prior submission might already exist; its tracking code remains available on Track request.":"Clear this unfinished form and start again?"))return;
     clearDraft();if(pendingCode){const ticket=loadTicket();if(ticket?.route===route)saveTicket({...ticket,resumeOnRequest:false});}recoverRef.current=null;setPendingCode("");setRecovery("idle");
     formRef.current?.reset();restoredOnce.current=true;
-    setGroup(initialGroup);setItem(resolveItem(initialGroup,p.get("item")));setAsk(p.get("ask")==="1");setSchool("");setFaculty("");setAcademicChoice({});setPages("");setCopies("1");setSides("");setQueue([]);setMsg("");setDraft(null);setError("");setRevision(0);setSaveFeedback("Saved form cleared.");
+    setGroup(initialGroup);setItem(resolveItem(initialGroup,p.get("item")));setAsk(p.get("ask")==="1");setSchool("");setFaculty("");setAcademicChoice({"Programme Type":nerdModeLabel(p.get("mode"))});setPages("");setCopies("1");setSides("");setQueue([]);setMsg("");setDraft(null);setError("");setRevision(0);setSaveFeedback("Saved form cleared.");
   }
   function startAnother(){
     // Do not delete the submitted server request. Keep its code in the track page
     // unless the user explicitly chooses to forget it.
     formRef.current?.reset();recoverRef.current=null;setPendingCode("");setCreated(null);setRecovery("idle");setQueue([]);setMsg("");setDraft(null);setRevision(0);
-    clearDraft();setGroup(initialGroup);setItem(resolveItem(initialGroup,p.get("item")));setAsk(p.get("ask")==="1");setSchool("");setFaculty("");setAcademicChoice({});setPages("");setCopies("1");setSides("");setError("");setSaveFeedback("");
+    clearDraft();setGroup(initialGroup);setItem(resolveItem(initialGroup,p.get("item")));setAsk(p.get("ask")==="1");setSchool("");setFaculty("");setAcademicChoice({"Programme Type":nerdModeLabel(p.get("mode"))});setPages("");setCopies("1");setSides("");setError("");setSaveFeedback("");
     const t=loadTicket();if(t?.route===route)saveTicket({...t,resumeOnRequest:false});
     restoredOnce.current=true;
   }
@@ -264,7 +266,7 @@ function Desk({
   const academic = isUiGroup(group[0]);
   const transcript = academic && item === "Transcript application" && !ask;
   const affidavit = !ask && isAffidavitService(group[0], item);
-  const profile = !ask ? profileFor(group[0], item) : null;
+  const profile = !ask ? profileFor(group[0], item, academicChoice) : null;
   const pay =
     group[0] === "payments" ||
     item.includes("fees") ||
@@ -453,7 +455,7 @@ function Desk({
             </select>
           </label>
           <ServiceGuide
-            guide={liveGuide(catalog, group[0], item)}
+            guide={profile?.id==="nerd" ? {...liveGuide(catalog,group[0],item),requirements:[],notes:[]} : liveGuide(catalog, group[0], item)}
             service={item}
             selectedType={academicChoice["Transcript type"]}
           />
@@ -536,10 +538,20 @@ function Desk({
                     <div className="grid gap-4 sm:grid-cols-2">
                       {section.fields.map(field => (
                         <div key={field.name} className={field.type === "textarea" ? "min-w-0 sm:col-span-2" : "min-w-0"}>
-                          <AcademicInput field={field} suggestions={suggestionsFor(field.name,group[0],faculty)} />
+                          <AcademicInput field={field} suggestions={suggestionsFor(field.name,group[0],faculty)}
+                            choice={profile.id === "nerd" ? academicChoice[field.name] : undefined}
+                            setChoice={profile.id === "nerd" && ["Programme Type","NERD assistance stage"].includes(field.name) ? (value)=>{setAcademicChoice(prev=>({...prev,[field.name]:value}));setQueue([]);} : undefined}/>
+
                         </div>
                       ))}
                     </div>
+                    {profile.id==="nerd" && section.title==="Study mode & assistance needed" && <div className="mt-4 rounded-xl border border-teal-200 bg-teal-50 p-4 text-sm leading-6">
+                      <p className="font-bold">Requirements for your selection</p>
+                      <p className="mt-1">{academicChoice["Programme Type"]==="Full-time" ? "Use the full-time programme and enrolment information recorded by your institution." : academicChoice["Programme Type"]==="Part-time" ? "Use your actual part-time programme record. If your institution issued proof of the programme mode, have it available for staff review." : academicChoice["Programme Type"] ? "Use the actual programme mode on your academic record; include a study centre or campus where applicable." : "First choose your study mode. NERD's published student onboarding checklist is shared across modes."}</p>
+                      <p className="mt-2">{nerdStageNeedsProject(academicChoice["NERD assistance stage"]) ? "Prepare the final project, thesis or dissertation, its certification page, and the authorized supervisor and HOD contacts." : academicChoice["NERD assistance stage"]===NERD_STAGES[0] ? "Prepare an accessible email address, passport photo, official identification, and institution-issued proof of student status. Complete identity verification personally on NERD." : "Choose your assistance stage. Staff can clarify your institution's requirements if you are unsure."}</p>
+                      <div className="mt-3 flex flex-wrap gap-3"><a className="font-semibold text-teal-800 underline" href="https://ned.gov.ng/onboarding" target="_blank" rel="noopener noreferrer">Official NERD registration</a><a className="font-semibold text-teal-800 underline" href="https://ned.gov.ng/login" target="_blank" rel="noopener noreferrer">Official project / clearance portal</a></div>
+                      <p className="mt-2 text-xs text-slate-600">NERD and your institution determine the final documents and approval. No separate compulsory part-time document list is confirmed in the published guidance.</p>
+                    </div>}
                   </div>
                 ))}
                 {profile.thirdParty && (
@@ -903,7 +915,7 @@ function Desk({
           <section className="mb-4 rounded-2xl border border-slate-200 bg-[#FAF8F4] p-4 sm:p-5">
             <h3 className="font-bold">Option 1 — Online request</h3>
             <p className="my-2 text-sm leading-6 text-slate-700">Save your application to the staff dashboard and receive a private tracking code.</p>
-            {!ask && (uploadsEnabled?<SelectDocuments group={group[0]} service={item} queue={queue} onChange={setQueue} disabled={busy}/>:<p className="my-3 rounded-lg bg-amber-50 p-3 text-sm">Online document uploads are awaiting setup. You can still save a request and arrange documents with staff.</p>)}
+            {!ask && (uploadsEnabled?<SelectDocuments group={group[0]} service={item} specs={profile?.documents} queue={queue} onChange={setQueue} disabled={busy}/>:<p className="my-3 rounded-lg bg-amber-50 p-3 text-sm">Online document uploads are awaiting setup. You can still save a request and arrange documents with staff.</p>)}
             <button type="button" disabled={busy || !draft} onClick={submitRequest}
               className="mt-2 w-full rounded-xl bg-[#102E3B] p-4 font-bold text-white disabled:opacity-50">
               {busy ? "Saving request… Please wait" : pendingCode ? "Retry same request & get tracking code" : "Submit request & get tracking code"}
@@ -927,7 +939,7 @@ function DeskRoute() {
           <div className="mt-4 flex flex-wrap items-center gap-4">
             <button type="button" onClick={retry} className="rounded-lg bg-[#102E3B] px-4 py-3 font-semibold text-white">Retry loading services</button>
             <a className="text-teal-800 underline" href={WHATSAPP_URL}>Contact us on WhatsApp</a>
-            <Link href="/#services" className="text-teal-800 underline">Back to services</Link>
+            <Link href="/services" className="text-teal-800 underline">Back to services</Link>
           </div>
         )}
       </main>
@@ -959,7 +971,7 @@ function DeskRoute() {
         </p>
         <Link
           className="mt-4 inline-block font-bold text-teal-800 underline"
-          href="/#services"
+          href="/services"
         >
           Browse available services
         </Link>

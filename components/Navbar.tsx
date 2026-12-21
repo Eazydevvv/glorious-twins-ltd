@@ -28,11 +28,11 @@ export default function Navbar() {
         >
           {[
             ["Home", "/"],
-            ["Services", "/#services"],
+            ["All services", "/services"],
+            ["NERD", "/services?q=NERD"],
             ["Who we serve", "/#audience"],
             ["How it works", "/#how-it-works"],
             ["Track request", "/track"],
-            ["Printing", "/request?service=digital-services&item=Printing"],
             ["Consultancy", "/request?service=consultancy&ask=1"],
             ["Make an enquiry", "/request?ask=1"],
           ].map(([name, url]) => (

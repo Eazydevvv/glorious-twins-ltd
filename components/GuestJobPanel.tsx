@@ -58,8 +58,9 @@ export default function GuestJobPanel({
         )
       : null;
   const group = groups.find((g) => g[1] === job.category);
-  const profile = profileFor(group?.[0] ?? "", job.service);
-  const documentOptions = uploadDocuments(group?.[0] ?? "", job.service);
+  const selection={"Programme Type":job.serviceOption,"NERD assistance stage":job.serviceStage};
+  const profile = profileFor(group?.[0] ?? "", job.service, selection);
+  const documentOptions = uploadDocuments(group?.[0] ?? "", job.service, selection);
   const selectedDocument = documentOptions.find(d => d.label === documentLabel) ?? (documentOptions.length === 1 ? documentOptions[0] : undefined);
   const accept = selectedDocument?.types.map(t => t === "jpg" ? ".jpg,.jpeg" : "." + t).join(",");
   const requirements =
@@ -193,7 +194,7 @@ export default function GuestJobPanel({
           {job.category}
         </p>
         {job.serviceOption && (
-          <p className="mt-1 text-sm text-teal-800">{job.serviceOption}</p>
+          <p className="mt-1 text-sm text-teal-800">{job.serviceOption}{job.serviceStage ? " · "+job.serviceStage : ""}</p>
         )}
         <p className="mt-2 text-sm text-slate-600">
           Last update · {timeLabel(job.updatedAt)} (Nigeria time)
@@ -319,7 +320,7 @@ export default function GuestJobPanel({
           </h2>
           <p className="mt-2 text-sm leading-6 text-slate-600">
             PDF, JPG and PNG up to 3 MB per file ({MAX_FILES} files maximum).
-            {profile?.id === "nerd" && " NERD project documents can also be DOCX."}
+            {profile?.id === "nerd" && documentOptions.some(d=>d.types.includes("docx")) && " NERD project documents can also be DOCX."}
             Only attach the requested review copies. Do not upload NIN slips,
             signature images, medical details, passwords or payment card details.
           </p>

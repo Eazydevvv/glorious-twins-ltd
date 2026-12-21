@@ -76,7 +76,7 @@ export async function POST(req: Request) {
         ["Completed", "Cancelled"].includes(job.status)
       )
         throw new DeskError(409, "Files cannot be added to this request.");
-      const allowed = uploadDocuments(catalogGroup(job.category) ?? "", job.service);
+      const allowed = uploadDocuments(catalogGroup(job.category) ?? "", job.service, job.details);
       const spec = allowed.find(d => d.label === requestedLabel);
       if (!spec || !spec.types.includes(ext)) throw new DeskError(415, "Choose an allowed document type and file format for this service.");
       attachment.label = spec.label;

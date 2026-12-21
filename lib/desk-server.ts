@@ -1,7 +1,7 @@
 import "server-only";
 import { validateContact,checkPrinting,checkGeneral } from "./request-validation";
 import { affidavitFields, checkAffidavitDetails, isAffidavitService } from "./affidavit";
-import { profileFor, profileFields, profileName, validateProfile, THIRD_PARTY_PERMISSION } from "./application-profiles";
+import { profileFor, profileFields, profileName, validateProfile, THIRD_PARTY_PERMISSION, isNerdService, nerdModeLabel, NERD_STAGES } from "./application-profiles";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
@@ -223,7 +223,8 @@ export function validateNew(
   const academic = kind === "request" && isUiGroup(group[0]);
   const academicTranscript = academic && service === "Transcript application";
   const affidavit = kind === "request" && isAffidavitService(group[0], service);
-  const profile = kind === "request" ? profileFor(group[0], service) : null;
+  const rawDetails=data.details && typeof data.details==="object" && !Array.isArray(data.details)?data.details as Record<string,unknown>:{};
+  const profile = kind === "request" ? profileFor(group[0], service, rawDetails) : null;
   const contactInput = data.contact;
   if (
     !contactInput ||
@@ -329,17 +330,21 @@ export function asGuest(doc: RecordJob): GuestJob {
     attachments,
   } = doc;
   const group = groups.find((g) => g[1] === category);
-  const option = group
+  const option = isNerdService(service)
+    ? nerdModeLabel(doc.details?.["Programme Type"]) || undefined
+    : group
     ? serviceGuide(group[0], service).prices?.find(
         (p) => p.label === doc.details?.["Transcript type"],
       )?.label
     : undefined;
+  const stage=isNerdService(service) ? NERD_STAGES.find(s=>s===doc.details?.["NERD assistance stage"]) : undefined;
   return {
     reference,
     kind,
     category,
     service,
     ...(option ? { serviceOption: option } : {}),
+    ...(stage ? { serviceStage: stage } : {}),
     ...(Array.isArray(doc.requirements)
       ? { requirements: doc.requirements }
       : {}),

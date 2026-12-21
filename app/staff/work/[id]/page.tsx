@@ -95,7 +95,7 @@ function Worksheet({
   const portal =
     portalId && Object.hasOwn(portals, portalId) ? portals[portalId] : null;
   const affidavit = !!group && job.kind === "request" && isAffidavitService(group, job.service);
-  const profile = group && job.kind === "request" ? profileFor(group,job.service) : null;
+  const profile = group && job.kind === "request" ? profileFor(group,job.service,job.details) : null;
   const specs = profile ? profileFields(profile) :
     group && isUiGroup(group) && job.kind === "request"
       ? academicFields(group, job.service, job.details)
